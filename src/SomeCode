@@ -1,0 +1,174 @@
+import java.util.Scanner;
+
+public class BlackJack {
+
+    // Core game objects (your main "sprites" / variables)
+    private final Deck      deck      = new Deck();
+    private final Player    player    = new Player("Player", 1000.00);
+    private final Dealer    dealer    = new Dealer();
+    private final GameState gameState = new GameState();
+    private final Scanner scanner   = new Scanner(System.in);
+
+    public static void main(String[] args) {
+        BlackJack game = new BlackJack();
+        game.run();
+    }
+
+    public void run() {
+        System.out.println("╔══════════════════════════╗");
+        System.out.println("║   ♠  BLACKJACK  ♥        ║");
+        System.out.println("╚══════════════════════════╝");
+
+        deck.shuffle();
+
+        while (player.getBalance() > 0) {
+            gameState.nextRound();
+            System.out.println("\n─── Round " + gameState.getRoundNumber() +
+                    "  |  Balance: $" + player.getBalance() + " ───");
+
+            if (!takeBet()) break;
+            dealInitialCards();
+            printTableState(false);
+
+            // Check for immediate blackjack
+            if (player.getHand().isBlackjack()) {
+                System.out.println("🎉 BLACKJACK! You win!");
+                player.winBlackjack();
+            } else {
+                playerTurn();
+                if (!player.getHand().isBust()) {
+                    dealerTurn();
+                }
+                determineWinner();
+            }
+
+            printTableState(true);
+            clearHands();
+
+            System.out.print("\nPlay again? (y/n): ");
+            if (!scanner.next().equalsIgnoreCase("y")) break;
+        }
+
+        System.out.println("\nGame over! Final balance: $" + player.getBalance());
+    }
+
+    // ── Betting ──────────────────────────────
+    private boolean takeBet() {
+        System.out.print("Place your bet (balance: $" + player.getBalance() + "): $");
+        try {
+            double bet = Double.parseDouble(scanner.next());
+            if (!player.placeBet(bet)) {
+                System.out.println("Invalid bet.");
+                return false;
+            }
+        } catch (NumberFormatException e) {
+            System.out.println("Invalid input.");
+            return false;
+        }
+        gameState.setPhase(GameState.Phase.PLAYER_TURN);
+        return true;
+    }
+
+    // ── Deal initial 2 cards each ─────────────
+    private void dealInitialCards() {
+        player.getHand().clear();
+        dealer.getHand().clear();
+
+        player.getHand().addCard(deck.deal());
+        dealer.getHand().addCard(deck.deal());
+        player.getHand().addCard(deck.deal());
+
+        // Dealer's second card starts face-down
+        Card hole = deck.deal();
+        hole.flip();
+        dealer.getHand().addCard(hole);
+    }
+
+    // ── Player turn: hit or stand ─────────────
+    private void playerTurn() {
+        gameState.setPhase(GameState.Phase.PLAYER_TURN);
+        while (true) {
+            System.out.print("\n[H]it or [S]tand? ");
+            String choice = scanner.next().toUpperCase();
+
+            if (choice.equals("H")) {
+                player.getHand().addCard(deck.deal());
+                printTableState(false);
+                if (player.getHand().isBust()) {
+                    System.out.println("💥 BUST! You lose this round.");
+                    return;
+                }
+            } else if (choice.equals("S")) {
+                System.out.println("You stand at " + player.getHand().getTotal() + ".");
+                return;
+            } else {
+                System.out.println("Type H or S.");
+            }
+        }
+    }
+
+    // ── Dealer turn: auto-play ────────────────
+    private void dealerTurn() {
+        gameState.setPhase(GameState.Phase.DEALER_TURN);
+        dealer.getHand().revealAll();   // flip the hole card
+        System.out.println("\nDealer reveals: " + dealer.getHand());
+
+        while (dealer.shouldHit()) {
+            System.out.println("Dealer hits...");
+            dealer.getHand().addCard(deck.deal());
+            System.out.println("Dealer hand: " + dealer.getHand() +
+                    "  (" + dealer.getHand().getTotal() + ")");
+        }
+
+        if (!dealer.getHand().isBust()) {
+            System.out.println("Dealer stands at " + dealer.getHand().getTotal() + ".");
+        } else {
+            System.out.println("Dealer busts!");
+        }
+    }
+
+    // ── Determine winner ─────────────────────
+    private void determineWinner() {
+        gameState.setPhase(GameState.Phase.ROUND_OVER);
+        int playerTotal = player.getHand().getTotal();
+        int dealerTotal = dealer.getHand().getTotal();
+
+        if (player.getHand().isBust()) {
+            gameState.setPlayerWon(false);
+        } else if (dealer.getHand().isBust() || playerTotal > dealerTotal) {
+            System.out.println("✅ You win!");
+            player.winBet();
+            gameState.setPlayerWon(true);
+        } else if (playerTotal == dealerTotal) {
+            System.out.println("🤝 Push — it's a tie!");
+            player.pushBet();
+            gameState.setPush(true);
+        } else {
+            System.out.println("❌ Dealer wins.");
+            gameState.setPlayerWon(false);
+        }
+    }
+
+    // ── Print the table ───────────────────────
+    private void printTableState(boolean revealDealer) {
+        System.out.println("\n┌─ DEALER ──────────────────────────");
+        if (revealDealer) {
+            System.out.println("│ " + dealer.getHand() +
+                    "  (" + dealer.getHand().getTotal() + ")");
+        } else {
+            System.out.println("│ " + dealer.getVisibleHand());
+        }
+        System.out.println("├─ YOU ─────────────────────────────");
+        System.out.println("│ " + player.getHand() +
+                "  (" + player.getHand().getTotal() + ")");
+        System.out.println("│ Bet: $" + player.getCurrentBet() +
+                "  |  Balance: $" + player.getBalance());
+        System.out.println("└───────────────────────────────────");
+    }
+
+    // ── Reset hands for next round ────────────
+    private void clearHands() {
+        player.getHand().clear();
+        dealer.getHand().clear();
+    }
+}
